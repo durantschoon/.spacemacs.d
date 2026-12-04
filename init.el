@@ -1962,6 +1962,10 @@ Does nothing on a text terminal, or before `highlight' resolves."
   ;; Major modes
   (add-to-list 'auto-mode-alist '("\\.libsonnet\\'" . jsonnet-mode))
   (add-to-list 'auto-mode-alist '("\\.scm\\'" . lisp-mode))
+  ;; Civet has no mode upstream; lisp/civet-mode.el borrows js-mode's
+  ;; highlighting without running js-mode-hook (LSP/eslint/prettier).
+  (autoload 'civet-mode "civet-mode" "Major mode for Civet files." t)
+  (add-to-list 'auto-mode-alist '("\\.civet\\'" . civet-mode))
 
   ;; Minor modes
   (add-to-list 'auto-minor-mode-alist '("\\.ino\\'" . arduino-cli-mode))
