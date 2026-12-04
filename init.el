@@ -1295,47 +1295,10 @@ Is emacs-guix in the home profile, and is this the Guix-installed Emacs?"))
     ;; old vterm C-d tweak. Use C-c C-d when you actually want to send EOF.
     (define-key ghostel-semi-char-mode-map (kbd "C-d") #'delete-forward-char))
 
-  ;; SPC ' toggles a Ghostel terminal in a bottom popup -- the Spacemacs
-  ;; shell-pop slot, re-pointed from the shell layer's default to ghostel.
-  ;; Ghostel is not a valid `shell-default-shell' value, so `SPC '' can't open
-  ;; it natively; this reuses the most recent Ghostel buffer (creating one on
-  ;; first use) and sizes the window to the shell layer's `shell-default-height'.
-  (defun my/ghostel--buffer-window ()
-    "Return a visible window showing a Ghostel buffer, or nil."
-    (seq-find (lambda (w)
-                (with-current-buffer (window-buffer w)
-                  (derived-mode-p 'ghostel-mode)))
-              (window-list)))
-
-  (defun my/ghostel--buffer ()
-    "Return the most recent Ghostel buffer, creating one if none exist.
-Creation runs inside `save-window-excursion' so `ghostel's own display
-does not disturb the window layout -- `my/ghostel-pop' places the buffer."
-    (or (seq-find (lambda (b)
-                    (with-current-buffer b (derived-mode-p 'ghostel-mode)))
-                  (buffer-list))
-        (save-window-excursion
-          (call-interactively #'ghostel)
-          (current-buffer))))
-
-  (defun my/ghostel-pop ()
-    "Toggle a Ghostel terminal popup at the bottom, shell-pop style.
-Hide it when it is the selected window, jump to it when it is visible
-elsewhere, otherwise pop it up `shell-default-height' lines tall."
-    (interactive)
-    (let ((win (my/ghostel--buffer-window)))
-      (cond
-       ((and win (eq win (selected-window)))
-        (if (one-window-p) (bury-buffer) (delete-window win)))
-       (win (select-window win))
-       (t (select-window
-           (display-buffer
-            (my/ghostel--buffer)
-            `((display-buffer-reuse-window display-buffer-at-bottom)
-              (window-height . ,(if (boundp 'shell-default-height)
-                                    shell-default-height 30)))))))))
-
-  (spacemacs/set-leader-keys "'" #'my/ghostel-pop)
+  ;; SPC ' runs the same command as SPC o t: open a fresh Ghostel terminal.
+  ;; Ghostel is not a valid `shell-default-shell' value, so the shell layer's
+  ;; own SPC ' (shell-pop) can't open it; override the leader key directly.
+  (spacemacs/set-leader-keys "'" #'ghostel)
 
   ;; Launch keys. SPC o is the user prefix (next to SPC o c for claude-code),
   ;; so SPC o t opens a fresh terminal; SPC p t opens one rooted at the current
