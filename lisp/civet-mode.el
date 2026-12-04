@@ -17,10 +17,26 @@
 ;; indentation, one step deeper after a line ending in an opener (`=>', `->',
 ;; `(', `[', `{', `then', `do', `else'); TAB on an already-indented line cycles
 ;; through shallower stops via `indent-relative'.
+;;
+;; Language server: Civet's own `civet-lsp' (npm i -g
+;; @danielx/civet-language-server) is registered with lsp-mode below and
+;; started by `lsp-deferred' when `civet-lsp-enable' is non-nil and the
+;; command is on `exec-path'.  It brings diagnostics, completion, hover,
+;; go-to-definition, rename and semantic tokens (more precise highlighting
+;; than the regexes here).
 
 ;;; Code:
 
 (require 'js)
+
+;; lsp-mode is optional; these quiet the byte-compiler when it is absent.
+(defvar lsp-language-id-configuration)
+(defvar lsp-semantic-tokens-enable)
+(declare-function lsp-deferred "lsp-mode")
+(declare-function lsp-register-client "lsp-mode")
+(declare-function make-lsp-client "lsp-mode")
+(declare-function lsp-stdio-connection "lsp-mode")
+(declare-function lsp-activate-on "lsp-mode")
 
 (defgroup civet nil
   "Major mode for Civet files."
@@ -29,6 +45,16 @@
 (defcustom civet-indent-offset 2
   "Indentation step for Civet blocks."
   :type 'integer
+  :group 'civet)
+
+(defcustom civet-lsp-enable t
+  "When non-nil, start lsp-mode with `civet-lsp' in Civet buffers."
+  :type 'boolean
+  :group 'civet)
+
+(defcustom civet-lsp-command '("civet-lsp" "--stdio")
+  "Command line that starts the Civet language server over stdio."
+  :type '(repeat string)
   :group 'civet)
 
 (defconst civet--extra-keywords
@@ -96,7 +122,23 @@ When the line is already at that column, cycle with `indent-relative'."
   (setq-local indent-line-function #'civet-indent-line)
   (setq-local indent-tabs-mode nil)
   (setq-local tab-width civet-indent-offset)
-  (setq-local electric-indent-inhibit t))
+  (setq-local electric-indent-inhibit t)
+  (when (and civet-lsp-enable
+             (fboundp 'lsp-deferred)
+             (executable-find (car civet-lsp-command)))
+    ;; The server's semantic tokens understand Civet; the regexes above are
+    ;; only a fallback.  Buffer-local, so other languages are unaffected.
+    (setq-local lsp-semantic-tokens-enable t)
+    (lsp-deferred)))
+
+(with-eval-after-load 'lsp-mode
+  (add-to-list 'lsp-language-id-configuration '(civet-mode . "civet"))
+  (lsp-register-client
+   (make-lsp-client
+    :new-connection (lsp-stdio-connection (lambda () civet-lsp-command))
+    :activation-fn (lsp-activate-on "civet")
+    :major-modes '(civet-mode)
+    :server-id 'civet-ls)))
 
 ;;;###autoload
 (add-to-list 'auto-mode-alist '("\\.civet\\'" . civet-mode))
