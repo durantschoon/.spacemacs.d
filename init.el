@@ -1752,16 +1752,10 @@ hands back to the session builder."
     (when (fboundp 'ns-appearance)
       (my/apply-theme (ns-appearance))))
 
-  (defun my/fontify-after-change (beg end len)
-    "Refontify the changed region or buffer."
-    (when font-lock-mode
-      (font-lock-ensure beg end)))
-
-  (defun my/add-fontify-on-change ()
-    "Add auto-refontify hook if font-lock is enabled."
-    (add-hook 'after-change-functions #'my/fontify-after-change nil t))
-
-  (add-hook 'after-change-major-mode-hook #'my/add-fontify-on-change)
+  ;; Removed 2026-12-04: `my/fontify-after-change' (added in 4b0435a) ran
+  ;; `font-lock-ensure' synchronously on every edit in every buffer.  jit-lock
+  ;; already refontifies changed text, and forcing it made markdown buffers
+  ;; with many backticks lag on each keystroke.  See the markdown section below.
 
   ;; --- Repair origami's fold-header face under the daemon ---------------
   ;;
@@ -2616,6 +2610,15 @@ A deletion hunk has no lines left in the buffer, so it counts as 1."
   (with-eval-after-load 'markdown-mode
     (define-key markdown-mode-map (kbd "C-c m t") #'markdown-toc-generate-toc)
     (define-key markdown-mode-map (kbd "C-c m r") #'markdown-toc-refresh-toc))
+
+  (defun bds/markdown-defer-fontification ()
+    "Defer font-lock in markdown buffers until typing pauses.
+markdown-mode 2.8's `markdown-match-bold' rescans for enclosing code
+spans at every bold candidate, which is slow in files with many
+backticks (profiled 2026-12-04 on remindme/private/tower.md)."
+    (setq-local jit-lock-defer-time 0.15))
+
+  (add-hook 'markdown-mode-hook #'bds/markdown-defer-fontification)
 
   (use-package avy
     :ensure t)
