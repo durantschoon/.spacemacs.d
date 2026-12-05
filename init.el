@@ -849,6 +849,15 @@ If you are unsure, try setting them in `dotspacemacs/user-config' first."
   ;; error when dired-quick-sort configures itself before evil-collection loads.
   (defvar evil-collection-binding-overrides nil)
 
+  ;; sayid (2026-07 build) renamed `sayid-traced-mode' to
+  ;; `sayid-traced-tree-mode', but the clojure layer's sayid :config still
+  ;; evilifies `sayid-traced-mode-map', so layer load reports:
+  ;;   Error (use-package): sayid/:config: Symbol's value as variable is
+  ;;   void: sayid-traced-mode-map
+  ;; Aliasing the old name to the new map before sayid loads lets the layer's
+  ;; form run.  Drop this once Spacemacs develop stops naming the old map.
+  (defvaralias 'sayid-traced-mode-map 'sayid-traced-tree-mode-map)
+
   ;; Pre-empt origami's broken defface (daemon only).  Its spec interpolates
   ;; (face-attribute 'highlight :background) at LOAD time; under the daemon
   ;; there is no graphical frame yet, so that yields `unspecified', which is
@@ -1901,6 +1910,46 @@ Does nothing on a text terminal, or before `highlight' resolves."
   ;; Add advice around `cider--completing-read-host`
   (advice-add 'cider--completing-read-host :before #'cider--completing-read-spinner-start)
   (advice-add 'cider--completing-read-host :after #'cider--completing-read-spinner-stop)
+
+  ;; ----------------------------------------------------------------------------
+  ;; jack in, then load this buffer and focus the REPL once it is connected.
+  ;; Jack-in is asynchronous, so the follow-up runs from `cider-connected-hook'.
+
+  (defun my/cider-jack-in-and-focus ()
+    "Jack in, then load the originating buffer and focus the REPL once connected."
+    (interactive)
+    (let ((source-buffer (current-buffer)))
+      (letrec ((on-connected
+                (lambda ()
+                  (remove-hook 'cider-connected-hook on-connected)
+                  (when (buffer-live-p source-buffer)
+                    (with-current-buffer source-buffer
+                      (cider-load-buffer)
+                      (cider-switch-to-repl-buffer))))))
+        (add-hook 'cider-connected-hook on-connected)
+        ;; respects `cider-preferred-build-tool' / .dir-locals
+        (cider-jack-in-clj nil))))
+
+  (spacemacs/set-leader-keys-for-major-mode 'clojure-mode
+    "'" #'my/cider-jack-in-and-focus)
+
+  ;; M-o: personal prefix for the CIDER commands I reach for most.
+  ;; Bound in Clojure source buffers and in the REPL; which-key shows the labels.
+  (defvar-keymap my/cider-command-map
+    :doc "Personal CIDER commands, under M-o."
+    :prefix 'my/cider-command-map
+    "j" '("jack in + focus REPL" . my/cider-jack-in-and-focus)
+    "c" '("connect to running nREPL" . cider-connect-clj)
+    "z" '("switch to REPL" . cider-switch-to-repl-buffer)
+    "l" '("load buffer" . cider-load-buffer)
+    "n" '("set REPL ns" . cider-repl-set-ns)
+    "r" '("restart REPL" . cider-restart)
+    "q" '("quit REPL" . cider-quit))
+
+  (with-eval-after-load 'clojure-mode
+    (keymap-set clojure-mode-map "M-o" 'my/cider-command-map))
+  (with-eval-after-load 'cider-repl
+    (keymap-set cider-repl-mode-map "M-o" 'my/cider-command-map))
 
   ;; ======================================================================
   ;; ** 🐍 Python Development **
